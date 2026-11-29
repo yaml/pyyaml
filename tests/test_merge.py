@@ -108,3 +108,18 @@ def test_flatten_mapping_deduplicates_fanout_merge_keys(Loader):
     )
 
     assert keys == ["k0", "k1", "k2", "k3"]
+
+
+@pytest.mark.parametrize("Loader", loader_classes())
+def test_merge_sequence_earlier_mapping_wins(Loader):
+    key = "a non-interned mapping key " + "z" * 40
+    source = (
+        'first: &first {"%s": 1}\n'
+        'second: &second {"%s": 2}\n'
+        "target:\n"
+        "  <<: [*first, *second]\n" % (key, key)
+    )
+
+    data = yaml.load(source, Loader=Loader)
+
+    assert 1 == data["target"][key]
