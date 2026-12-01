@@ -553,6 +553,23 @@ class FullConstructor(SafeConstructor):
             try:
                 __import__(module_name)
             except ImportError as exc:
+                if '.' in module_name:
+                    parts = name.split('.')
+                    for i in range(len(parts) - 2, 0, -1):
+                        candidate = '.'.join(parts[:i])
+                        try:
+                            __import__(candidate)
+                        except ImportError:
+                            continue
+                        if candidate in sys.modules:
+                            obj = sys.modules[candidate]
+                            for attr in parts[i:]:
+                                if not hasattr(obj, attr):
+                                    raise ConstructorError("while constructing a Python object", mark,
+                                            "cannot find %r in %r"
+                                            % (attr, obj), mark)
+                                obj = getattr(obj, attr)
+                            return obj
                 raise ConstructorError("while constructing a Python object", mark,
                         "cannot find module %r (%s)" % (module_name, exc), mark)
         if module_name not in sys.modules:

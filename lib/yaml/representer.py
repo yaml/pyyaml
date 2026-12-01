@@ -285,8 +285,24 @@ class Representer(SafeRepresenter):
     def represent_tuple(self, data):
         return self.represent_sequence('tag:yaml.org,2002:python/tuple', data)
 
+    @staticmethod
+    def _get_python_name(data):
+        self_obj = getattr(data, '__self__', None)
+        if isinstance(self_obj, type):
+            cls_qualname = getattr(self_obj, '__qualname__', None)
+            if cls_qualname and '<locals>' not in cls_qualname:
+                cls_name = cls_qualname
+            else:
+                cls_name = self_obj.__name__
+            return '%s.%s.%s' % (self_obj.__module__, cls_name, data.__name__)
+        module = getattr(data, '__module__', None)
+        qualname = getattr(data, '__qualname__', None)
+        if qualname and '<locals>' not in qualname:
+            return '%s.%s' % (module, qualname)
+        return '%s.%s' % (module, data.__name__)
+
     def represent_name(self, data):
-        name = '%s.%s' % (data.__module__, data.__name__)
+        name = self._get_python_name(data)
         return self.represent_scalar('tag:yaml.org,2002:python/name:'+name, '')
 
     def represent_module(self, data):
@@ -336,7 +352,7 @@ class Representer(SafeRepresenter):
         else:
             tag = 'tag:yaml.org,2002:python/object/apply:'
             newobj = False
-        function_name = '%s.%s' % (function.__module__, function.__name__)
+        function_name = self._get_python_name(function)
         if not args and not listitems and not dictitems \
                 and isinstance(state, dict) and newobj:
             return self.represent_mapping(
