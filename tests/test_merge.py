@@ -121,6 +121,12 @@ def test_merge_key_passthru():
     assert res['c'] == dict(x=1)
 
 
+def test_duplicate_merge_keys():
+    """ Validate that duplicate merge keys match <= 6.0.3 impl (last one wins). """
+    res = yaml.safe_load("{<<: {a: nope}, <<: {b: yep} }")
+    assert res == dict(b="yep")
+
+
 def test_tagged_merge_keys():
     """ Validate various forms of merge keys with implicit/explicit/duplicate merge values. """
     res = yaml.safe_load("""\
@@ -132,7 +138,7 @@ merged:
   <<: { alsofrom<<: ok }
   !!merge taggedrefmerge: *refthis
 """)
-    assert set(res['merged'].keys()) == {'local', 'from<<', 'from_taggedmerge', 'alsofrom<<', 'from_alias'}
+    assert set(res['merged'].keys()) == {'local', 'from_taggedmerge', 'alsofrom<<', 'from_alias'}
 
 
 @pytest.mark.parametrize("doc,expected", (

@@ -187,16 +187,18 @@ class SafeConstructor(BaseConstructor):
         for key in (k for k, _v in node.value if k.tag == 'tag:yaml.org,2002:value'):
             key.tag = 'tag:yaml.org,2002:str'
 
-        # project merge nodes (if any) with their indicies for removal
-        merge_nodes = {idx: merge_node for idx, merge_node in enumerate(node.value) if merge_node[0].tag == 'tag:yaml.org,2002:merge'}
+        # project merge nodes with their key (drops duplicates, last value wins consistent with <= 6.0.3 behavior)
+        merge_nodes = {merge_node[0].value: merge_node for merge_node in node.value if merge_node[0].tag == 'tag:yaml.org,2002:merge'}
 
         if not merge_nodes:  # nothing more to do, bail and skip subsequent flattening requests
             node._flattened = True
             return
 
-        # remove the source merge nodes now to simplify subsequent access (especially in re-entrant merge cases)
-        for idx in reversed(merge_nodes.keys()):
-            node.value.pop(idx)
+        node.value = [merge_node for merge_node in node.value if merge_node[0].tag != 'tag:yaml.org,2002:merge']
+
+        # # remove the source merge nodes now to simplify subsequent access (especially in re-entrant merge cases)
+        # for idx in reversed(merge_nodes.keys()):
+        #     node.value.pop(idx)
 
         # emulating key equivalence requires construction and (currently) hashable keys
         local_items: dict[object, Node] = {self.construct_object(k): v for k, v in node.value}
@@ -211,7 +213,9 @@ class SafeConstructor(BaseConstructor):
             # * drop masked merge nodes early to avoid wasteful processing and potential for exponential expansion
             # * locally-defined values mask merged values for an equivalent key, but use the first instance of the key seen
             #  ** only an issue for keys with hash/equality equivalence that aren't actually the same, e.g. 0/False/0.0, 1/True/1.0
-            merged_kv_nodes.update((constructed_key, (k, local_items.get(constructed_key, v))) for k, v in merge_node.value if (constructed_key := self.construct_object(k)) not in merged_kv_nodes)
+            merged_kv_nodes.update((constructed_key, (k, local_items.get(constructed_key, v)))
+                                   for k, v in merge_node.value
+                                   if (constructed_key := self.construct_object(k)) not in merged_kv_nodes)
 
         for key_node, value_node in merge_nodes.values():
             if isinstance(value_node, MappingNode):
