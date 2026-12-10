@@ -214,20 +214,26 @@ class SafeConstructor(BaseConstructor):
 
     def deduplicate_merge_pairs(self, merge):
         # A mapping that is merged through several aliases brings the same
-        # key node more than once.  Keeping every copy makes the merged lists
-        # grow exponentially (#897), so each key node is kept only once.
+        # pairs more than once.  Keeping every copy makes the merged lists
+        # grow exponentially (#897), so each pair of key and value nodes is
+        # kept only once.  A key node can be shared by different values
+        # through an alias, so the pair is identified by both nodes.
         # Later pairs override earlier ones when the mapping is constructed,
-        # and the kept copy must give the same mapping: a repeated key node
+        # and the kept copy must give the same mapping: a repeated pair
         # stays at its first position, and the pairs in between with an equal
-        # scalar key are dropped, since the repeated pair overrides them.
+        # scalar key are overridden by it.  Their values are still
+        # constructed (so invalid values are reported as before): they are
+        # put just before the kept pair, with its key node.
         # Keys that cannot be compared stay as they are; for those the earlier
         # copy is dropped and the pair moves to the end instead.
-        result = []
-        positions = {}      # id(key node) -> index in result
+        result = []         # kept pairs, None for a dropped one
+        overridden = {}     # index in result -> {id(value node): value node}
+        positions = {}      # (id(key node), id(value node)) -> index in result
         scalar_keys = {}    # constructed scalar key -> indexes in result
         last_other = -1     # index of the last key that cannot be compared
         for pair in merge:
-            key_node = pair[0]
+            key_node, value_node = pair
+            pair_id = (id(key_node), id(value_node))
             key = None
             if isinstance(key_node, ScalarNode):
                 key = (self.construct_object(key_node),)
@@ -235,7 +241,7 @@ class SafeConstructor(BaseConstructor):
                     hash(key)
                 except TypeError:
                     key = None
-            first = positions.get(id(key_node))
+            first = positions.get(pair_id)
             if first is not None:
                 if key is not None:
                     kept = []
@@ -243,20 +249,30 @@ class SafeConstructor(BaseConstructor):
                         if index <= first:
                             kept.append(index)
                         elif result[index] is not None:
-                            del positions[id(result[index][0])]
+                            dropped = result[index]
+                            del positions[(id(dropped[0]), id(dropped[1]))]
                             result[index] = None
+                            values = overridden.setdefault(first, {})
+                            values.update(overridden.pop(index, {}))
+                            values[id(dropped[1])] = dropped[1]
                     scalar_keys[key] = kept
                     continue
                 if last_other <= first:
                     continue
                 result[first] = None
-            positions[id(key_node)] = len(result)
+            positions[pair_id] = len(result)
             if key is not None:
                 scalar_keys.setdefault(key, []).append(len(result))
             else:
                 last_other = len(result)
             result.append(pair)
-        return [pair for pair in result if pair is not None]
+        pairs = []
+        for index, pair in enumerate(result):
+            if pair is not None:
+                for value_node in overridden.get(index, {}).values():
+                    pairs.append((pair[0], value_node))
+                pairs.append(pair)
+        return pairs
 
     def construct_mapping(self, node, deep=False):
         if isinstance(node, MappingNode):

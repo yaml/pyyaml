@@ -160,3 +160,37 @@ target: {<<: [*a0, *a2, *a2, *a1]}
     )
 
     assert data["target"] == {1: 15}
+
+
+@pytest.mark.parametrize("Loader", loader_classes())
+@pytest.mark.parametrize(
+    "sources, expected",
+    [("*a, *b", 1), ("*b, *a", 2), ("*a, *b, *a, *c", 1), ("*c, *a, *b", 3)],
+)
+def test_merge_aliased_key_node_with_different_values(Loader, sources, expected):
+    # The same key node (through an alias) can carry different values; those
+    # pairs are not copies of each other, so the earlier source must win.
+    source = (
+        "a: &a {&k x: 1}\n"
+        "b: &b {*k: 2}\n"
+        "c: &c {*k: 3}\n"
+        "out: {<<: [%s]}\n" % sources
+    )
+    data = yaml.load(source, Loader=Loader)
+
+    assert data["out"] == {"x": expected}
+
+
+@pytest.mark.parametrize("Loader", loader_classes())
+@pytest.mark.parametrize(
+    "source",
+    [
+        "a: &a {x: 1}\nout: {<<: [*a, {x: !unknown 2}, *a]}\n",
+        "a: &a {&k x: 1}\nout: {<<: [*a, {*k: !unknown 2}, *a]}\n",
+    ],
+)
+def test_merge_reports_overridden_invalid_value(Loader, source):
+    # A value overridden by a repeated source is still constructed, so an
+    # invalid value is reported as without the deduplication.
+    with pytest.raises(yaml.constructor.ConstructorError):
+        yaml.load(source, Loader=Loader)
