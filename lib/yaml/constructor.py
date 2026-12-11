@@ -12,7 +12,6 @@ from .error import *
 from .nodes import *
 
 import collections.abc, datetime, base64, binascii, re, sys, types
-import typing as _t
 
 class ConstructorError(MarkedYAMLError):
     pass
@@ -169,8 +168,8 @@ class BaseConstructor:
             cls.yaml_multi_constructors = cls.yaml_multi_constructors.copy()
         cls.yaml_multi_constructors[tag_prefix] = multi_constructor
 
-class SafeConstructor(BaseConstructor):
 
+class SafeConstructor(BaseConstructor):
     def construct_scalar(self, node):
         if isinstance(node, MappingNode):
             for key_node, value_node in node.value:
@@ -179,49 +178,39 @@ class SafeConstructor(BaseConstructor):
         return super().construct_scalar(node)
 
     def flatten_mapping(self, node: MappingNode) -> None:
-        """ Resolve !!merge keys, canonicalize !!value to str. Merge implementation currently requires hashable keys. """
+        """ Resolve !!merge keys, canonicalize !!value to str. """
         if node._flattened:
             return
 
-        # re-tag value keys as strings (pre-existing <= 6.0.3 behavior)
+        # re-tag value keys as str (pre-existing <= 6.0.3 behavior)
         for key in (k for k, _v in node.value if k.tag == 'tag:yaml.org,2002:value'):
             key.tag = 'tag:yaml.org,2002:str'
 
-        # project merge nodes with their key (drops duplicates, last value wins consistent with <= 6.0.3 behavior)
+        # project merge nodes with their keys (drops duplicates, last value wins consistent with <= 6.0.3 behavior)
         merge_nodes = {merge_node[0].value: merge_node for merge_node in node.value if merge_node[0].tag == 'tag:yaml.org,2002:merge'}
 
         if not merge_nodes:  # nothing more to do, bail and skip subsequent flattening requests
             node._flattened = True
             return
 
+        # drop merge nodes from the mapping
         node.value = [merge_node for merge_node in node.value if merge_node[0].tag != 'tag:yaml.org,2002:merge']
 
-        # # remove the source merge nodes now to simplify subsequent access (especially in re-entrant merge cases)
-        # for idx in reversed(merge_nodes.keys()):
-        #     node.value.pop(idx)
-
-        # emulating key equivalence requires construction and (currently) hashable keys
-        local_items: dict[object, Node] = {self.construct_object(k): v for k, v in node.value}
-        merged_kv_nodes: dict[object, tuple[Node, Node]] = {}
+        merge: list[tuple[Node, Node]] = []
+        seen_keys: set[Node] = set()  # Node objects
 
         def merge_items(merge_node: MappingNode) -> None:
-            # ensure merge keys are resolved on target mapping before yielding its merged state
+            # ensure merge keys are resolved on target mapping before merging it here
             self.flatten_mapping(merge_node)
 
-            # preserve <= 6.0.3 merged mapping key insertion order and key instancing quirks:
-            # * construct keys to ease equivalence checking (wasteful, but consistent and predictable)
-            # * drop masked merge nodes early to avoid wasteful processing and potential for exponential expansion
-            # * locally-defined values mask merged values for an equivalent key, but use the first instance of the key seen
-            #  ** only an issue for keys with hash/equality equivalence that aren't actually the same, e.g. 0/False/0.0, 1/True/1.0
-            merged_kv_nodes.update((constructed_key, (k, local_items.get(constructed_key, v)))
-                                   for k, v in merge_node.value
-                                   if (constructed_key := self.construct_object(k)) not in merged_kv_nodes)
+            # accumulate first appearance of each key (and its value) this flatten pass sees
+            merge.extend(kv for kv in merge_node.value if (key := kv[0]) not in seen_keys and not seen_keys.add(key))
 
         for key_node, value_node in merge_nodes.values():
             if isinstance(value_node, MappingNode):
                 merge_items(value_node)
             elif isinstance(value_node, SequenceNode):
-                for subnode in value_node.value:
+                for subnode in reversed(value_node.value):
                     if not isinstance(subnode, MappingNode):
                         raise ConstructorError("while constructing a mapping",
                                 node.start_mark,
@@ -233,10 +222,10 @@ class SafeConstructor(BaseConstructor):
                         "expected a mapping or list of mappings for merging, but found %s"
                         % value_node.id, value_node.start_mark)
 
-        merge_items(node)  # apply remaining local values
-        node.value = list(merged_kv_nodes.values())  # replace the mapping node contents
+        if merge:
+            node.value = merge + node.value
 
-        node._flattened = True  # mark complete
+        node._flattened = True  # skip subsequent flattening requests
 
     def construct_mapping(self, node, deep=False):
         if isinstance(node, MappingNode):

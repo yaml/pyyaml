@@ -1,3 +1,6 @@
+from __future__ import annotations
+
+import collections.abc
 import pytest
 import typing as _t
 import yaml
@@ -170,8 +173,9 @@ def test_cyclic_merge(doc: str, expected: dict):
 
 
 @pytest.mark.parametrize("doc,expected", (
-    ("{b: &b {x: 1, y: 2}, t: {<<: *b, z: 3} }", {'x': 1, 'y': 2, 'z': 3}),
-    ("{b: &b {x: 1, y: 2}, t: {<<: {1: a}, true: b} }", {1: 'b'}),
+    ("{b: &b {x: 1, y: 2}, t: {<<: *b, z: 3} }", {'x': 1, 'y': 2, 'z': 3}),  # merge keys inserted first, local values after
+    ("t: {<<: {1: a}, true: b}", {1: 'b'}),  # logical key collision between merged and local value; merged pair inserted first, local value overwrites (preserving key)
+    ("{s: &s {1: a, true: b}, t: {<<: *s}}", {1: 'b'}),  # logical key collision type/value matches between discrete and merged mapping
 ))
 def test_merged_insertion_order_preserved(doc: str, expected: dict):
     """ Validate that <=6.0.3 merge insertion order quirks are preserved (merge keys first, then local). """
@@ -189,10 +193,10 @@ def test_merge_nonscalar_keys():
 
 
 def test_duplicate_keys_in_merge_nodes():
-    """ Ensure that the first value wins for duplicated keys in a merge source. """
-    doc = '{ a: &a { dup: correct, dup: oops }, m1: { <<: *a } }'
+    """ Ensure that the last value wins for duplicated keys in a merge source (as with a normal mapping). """
+    doc = '{ a: &a { dup: first, dup: second }, m1: { <<: *a } }'
     res = yaml.safe_load(doc)
-    assert res['m1'] == dict(dup="correct")
+    assert res['m1'] == dict(dup="second")
 
 
 def test_value_tag_conversion():
@@ -206,3 +210,74 @@ def test_value_tag_conversion():
     assert item[0].tag == 'tag:yaml.org,2002:value'
     loader.flatten_mapping(mappingnode)
     assert item[0].tag == 'tag:yaml.org,2002:str'
+
+
+@pytest.mark.parametrize("node_type", (yaml.ScalarNode, yaml.SequenceNode, yaml.MappingNode))
+def test_node_hash_eq(node_type: type[yaml.Node]) -> None:
+    """
+    Ensure that node objects do not implement "proper" __hash__ or __eq__.
+    Doing so would require changes to merge keys deduplication, which currently leans on default custom object identity-based hashing and equality.
+    """
+    v1 = node_type("sometag", "somevalue")
+    v2 = node_type("sometag", "somevalue")
+
+    assert v1 == v1
+    assert v2 == v2
+    assert v1 != v2  # default equality must be object identity
+    assert hash(v1) != hash(v2)  # default hash must be based on object identity
+
+
+def test_nonhashable_key_merge():
+    """ Validate merge key behavior with a custom mapping that supports non-hashable keys. """
+    class EqualityMapping(collections.abc.MutableMapping):
+        def __init__(self):
+            self._storage: list[tuple[object, object]] = []
+
+        def _get_item(self, key) -> tuple[int, tuple[object, object]] | None:
+            return next(((i, (k, v)) for i, (k, v) in enumerate(self._storage) if k == key), None)
+
+        def __setitem__(self, key, value):
+            if not (item := self._get_item(key)):
+                self._storage.append((key, value))
+            else:
+                self._storage[item[0]] = (item[1][0], value)  # preserve key instance and insertion order ala dict
+
+        def __delitem__(self, key) -> None:
+            if not (item := self._get_item(key)):
+                raise KeyError(key)
+
+            del self._storage[item[0]]
+
+        def __getitem__(self, key ) -> object:
+            if not (item := self._get_item(key)):
+                raise KeyError(key)
+
+            return item[1][1]
+
+        def __len__(self) -> int:
+            return len(self._storage)
+
+        def __iter__(self) -> _t.Iterator[object]:
+            return (k for k, v in self._storage)
+
+    class EqualityMappingConstructor(yaml.constructor.SafeConstructor):
+        def construct_equalitymapping(self, node, deep=False):
+            if not isinstance(node, yaml.MappingNode):
+                raise yaml.ConstructorError(None, None,
+                        "expected a mapping node, but found %s" % node.id,
+                        node.start_mark)
+            self.flatten_mapping(node)
+            mapping = EqualityMapping()
+            for key_node, value_node in node.value:
+                key = self.construct_object(key_node, deep=deep)
+                value = self.construct_object(value_node, deep=deep)
+                mapping[key] = value
+            return mapping
+
+    class EQMSafeLoader(yaml.SafeLoader, EqualityMappingConstructor): ...
+    EQMSafeLoader.add_constructor('!eqmap', EQMSafeLoader.construct_equalitymapping)
+
+    res = yaml.load('{unhashable: &uh !eqmap {[1,2,3]: foo}, merged: !eqmap {<<: *uh, [1,2,3]: overriddenvalue, otherlocal: yay}}', Loader=EQMSafeLoader)
+
+    assert res["merged"][[1,2,3]] == "overriddenvalue"
+    assert res["merged"]["otherlocal"] == "yay"
