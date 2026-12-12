@@ -223,6 +223,9 @@ class SafeRepresenter(BaseRepresenter):
     def represent_yaml_object(self, tag, data, cls, flow_style=None):
         if hasattr(data, '__getstate__'):
             state = data.__getstate__()
+            # object.__getstate__ returns None for instances without state.
+            if state is None:
+                state = {}
         else:
             state = data.__dict__.copy()
         return self.represent_mapping(tag, state, flow_style=flow_style)
