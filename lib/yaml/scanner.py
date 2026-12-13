@@ -773,7 +773,11 @@ class Scanner:
             self.forward()
         found = False
         while not found:
-            while self.peek() == ' ':
+            # As in libyaml, a tab is separation whitespace only in flow
+            # context or after a token, never where a simple key may start
+            # (i.e. indentation at the start of a block line).
+            while self.peek() == ' ' or (self.peek() == '\t'
+                    and (self.flow_level or not self.allow_simple_key)):
                 self.forward()
             if self.peek() == '#':
                 while self.peek() not in '\0\r\n\x85\u2028\u2029':
