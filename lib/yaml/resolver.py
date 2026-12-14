@@ -185,10 +185,10 @@ Resolver.add_implicit_resolver(
 
 Resolver.add_implicit_resolver(
         'tag:yaml.org,2002:int',
-        re.compile(r'''^(?:[-+]?0b[0-1_]+
+        re.compile(r'''^(?:[-+]?0b_*[0-1][0-1_]*
                     |[-+]?0[0-7_]+
                     |[-+]?(?:0|[1-9][0-9_]*)
-                    |[-+]?0x[0-9a-fA-F_]+
+                    |[-+]?0x_*[0-9a-fA-F][0-9a-fA-F_]*
                     |[-+]?[1-9][0-9_]*(?::[0-5]?[0-9])+)$''', re.X),
         list('-+0123456789'))
 
