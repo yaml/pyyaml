@@ -1145,12 +1145,19 @@ cdef class CEmitter:
             raise TypeError(u"invalid event %s" % event_object)
         return 1
 
+    cdef void _flush_stream(self) except *:
+        # LibYAML flushes its own buffer, not the Python output stream.
+        if hasattr(self.stream, 'flush'):
+            self.stream.flush()
+
     def emit(self, event_object):
         cdef yaml_event_t event
         self._object_to_event(event_object, &event)
         if yaml_emitter_emit(&self.emitter, &event) == 0:
             error = self._emitter_error()
             raise error
+        if event_object.__class__ is DocumentEndEvent or event_object.__class__ is StreamEndEvent:
+            self._flush_stream()
 
     def open(self):
         cdef yaml_event_t event
@@ -1186,6 +1193,7 @@ cdef class CEmitter:
                 error = self._emitter_error()
                 raise error
             self.closed = 1
+            self._flush_stream()
 
     def serialize(self, node):
         cdef yaml_event_t event
@@ -1242,6 +1250,7 @@ cdef class CEmitter:
         self.serialized_nodes = {}
         self.anchors = {}
         self.last_alias_id = 0
+        self._flush_stream()
 
     cdef int _anchor_node(self, object node) except 0:
         if node in self.anchors:
