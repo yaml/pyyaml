@@ -1018,7 +1018,8 @@ class Emitter:
                     start = end
             elif spaces:
                 if ch != ' ':
-                    if start+1 == end and self.column > self.best_width:
+                    # Line breaks in more-indented text are preserved on load.
+                    if not leading_space and start+1 == end and self.column > self.best_width:
                         self.write_indent()
                     else:
                         data = text[start:end]
