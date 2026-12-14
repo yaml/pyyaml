@@ -168,8 +168,8 @@ class BaseConstructor:
             cls.yaml_multi_constructors = cls.yaml_multi_constructors.copy()
         cls.yaml_multi_constructors[tag_prefix] = multi_constructor
 
-class SafeConstructor(BaseConstructor):
 
+class SafeConstructor(BaseConstructor):
     def construct_scalar(self, node):
         if isinstance(node, MappingNode):
             for key_node, value_node in node.value:
@@ -177,43 +177,55 @@ class SafeConstructor(BaseConstructor):
                     return self.construct_scalar(value_node)
         return super().construct_scalar(node)
 
-    def flatten_mapping(self, node):
-        merge = []
-        merge_key_ids = set()  # anchor referent node objects should have reference equality here
-        index = 0
-        while index < len(node.value):
-            key_node, value_node = node.value[index]
-            if key_node.tag == 'tag:yaml.org,2002:merge':
-                del node.value[index]
-                if isinstance(value_node, MappingNode):
-                    self.flatten_mapping(value_node)
-                    for pair in value_node.value:
-                        if (key_id := id(pair[0].value)) not in merge_key_ids:
-                            merge_key_ids.add(key_id)
-                            merge.append(pair)
-                elif isinstance(value_node, SequenceNode):
-                    for subnode in value_node.value:
-                        if not isinstance(subnode, MappingNode):
-                            raise ConstructorError("while constructing a mapping",
-                                    node.start_mark,
-                                    "expected a mapping for merging, but found %s"
-                                    % subnode.id, subnode.start_mark)
-                        self.flatten_mapping(subnode)
-                        for pair in subnode.value:
-                            if (key_id := id(pair[0].value)) not in merge_key_ids:
-                                merge_key_ids.add(key_id)
-                                merge.append(pair)
-                else:
-                    raise ConstructorError("while constructing a mapping", node.start_mark,
-                            "expected a mapping or list of mappings for merging, but found %s"
-                            % value_node.id, value_node.start_mark)
-            elif key_node.tag == 'tag:yaml.org,2002:value':
-                key_node.tag = 'tag:yaml.org,2002:str'
-                index += 1
+    def flatten_mapping(self, node: MappingNode) -> None:
+        """ Resolve !!merge keys, canonicalize !!value to str. """
+        if node._flattened:
+            return
+
+        # re-tag value keys as str (pre-existing <= 6.0.3 behavior)
+        for key in (k for k, _v in node.value if k.tag == 'tag:yaml.org,2002:value'):
+            key.tag = 'tag:yaml.org,2002:str'
+
+        # project merge nodes with their keys (drops duplicates, last value wins consistent with <= 6.0.3 behavior)
+        merge_nodes = {merge_node[0].value: merge_node for merge_node in node.value if merge_node[0].tag == 'tag:yaml.org,2002:merge'}
+
+        if not merge_nodes:  # nothing more to do, bail and skip subsequent flattening requests
+            node._flattened = True
+            return
+
+        # drop merge nodes from the mapping
+        node.value = [merge_node for merge_node in node.value if merge_node[0].tag != 'tag:yaml.org,2002:merge']
+
+        merge: list[tuple[Node, Node]] = []
+        seen_keys: set[Node] = set()  # Node objects
+
+        def merge_items(merge_node: MappingNode) -> None:
+            # ensure merge keys are resolved on target mapping before merging it here
+            self.flatten_mapping(merge_node)
+
+            # accumulate first appearance of each key (and its value) this flatten pass sees
+            merge.extend(kv for kv in merge_node.value if (key := kv[0]) not in seen_keys and not seen_keys.add(key))
+
+        for key_node, value_node in merge_nodes.values():
+            if isinstance(value_node, MappingNode):
+                merge_items(value_node)
+            elif isinstance(value_node, SequenceNode):
+                for subnode in reversed(value_node.value):
+                    if not isinstance(subnode, MappingNode):
+                        raise ConstructorError("while constructing a mapping",
+                                node.start_mark,
+                                "expected a mapping for merging, but found %s"
+                                % subnode.id, subnode.start_mark)
+                    merge_items(subnode)
             else:
-                index += 1
+                raise ConstructorError("while constructing a mapping", node.start_mark,
+                        "expected a mapping or list of mappings for merging, but found %s"
+                        % value_node.id, value_node.start_mark)
+
         if merge:
             node.value = merge + node.value
+
+        node._flattened = True  # skip subsequent flattening requests
 
     def construct_mapping(self, node, deep=False):
         if isinstance(node, MappingNode):
