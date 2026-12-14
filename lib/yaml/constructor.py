@@ -170,6 +170,9 @@ class BaseConstructor:
 
 
 class SafeConstructor(BaseConstructor):
+    _max_base60_places = 1000
+    """Cap base60 numeric place count to limit compute for unreasonably large values. """
+
     def construct_scalar(self, node):
         if isinstance(node, MappingNode):
             for key_node, value_node in node.value:
@@ -266,7 +269,11 @@ class SafeConstructor(BaseConstructor):
         elif value[0] == '0':
             return sign*int(value, 8)
         elif ':' in value:
-            digits = [int(part) for part in value.split(':')]
+            digits = value.split(':', maxsplit=self._max_base60_places)
+            if len(digits) > self._max_base60_places:
+                raise ConstructorError("while constructing a sexagesimal int", node.start_mark,
+                                       f"exceeded maximum ({self._max_base60_places}) places")
+            digits = [int(part) for part in digits]
             digits.reverse()
             base = 1
             value = 0
@@ -295,6 +302,7 @@ class SafeConstructor(BaseConstructor):
         elif value == '.nan':
             return self.nan_value
         elif ':' in value:
+            # all sorts of problems here, but float overflows before they're an issue
             digits = [float(part) for part in value.split(':')]
             digits.reverse()
             base = 1
