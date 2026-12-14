@@ -622,16 +622,16 @@ class FullConstructor(SafeConstructor):
             slotstate = {}
             if isinstance(state, tuple) and len(state) == 2:
                 state, slotstate = state
+            if not unsafe:
+                for key in state or {}:
+                    self.check_state_key(key)
+                for key in slotstate or {}:
+                    self.check_state_key(key)
             if hasattr(instance, '__dict__'):
-                if not unsafe and state:
-                    for key in state.keys():
-                        self.check_state_key(key)
                 instance.__dict__.update(state)
             elif state:
                 slotstate.update(state)
             for key, value in slotstate.items():
-                if not unsafe:
-                    self.check_state_key(key)
                 setattr(instance, key, value)
 
     def construct_python_object(self, suffix, node):
