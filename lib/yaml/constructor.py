@@ -582,7 +582,7 @@ class FullConstructor(SafeConstructor):
         if not hasattr(module, object_name):
             raise ConstructorError("while constructing a Python object", mark,
                     "cannot find %r in the module %r"
-                    % (object_name, module.__name__), mark)
+                    % (object_name, module_name), mark)
         return getattr(module, object_name)
 
     def construct_python_name(self, suffix, node):
