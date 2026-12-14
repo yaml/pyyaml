@@ -8,6 +8,9 @@
 
 __all__ = ['Emitter', 'EmitterError']
 
+import codecs
+import sys
+
 from .error import YAMLError
 from .events import *
 
@@ -790,9 +793,18 @@ class Emitter:
             self.stream.flush()
 
     def write_stream_start(self):
-        # Write BOM if needed.
-        if self.encoding and self.encoding.startswith('utf-16'):
-            self.stream.write('\uFEFF'.encode(self.encoding))
+        if not self.encoding:
+            return
+        # Write the BOM once, then encode individual chunks without a BOM.
+        encoding = codecs.lookup(self.encoding).name
+        if encoding == 'utf-16':
+            encoding = 'utf-16-le' if sys.byteorder == 'little' else 'utf-16-be'
+        if encoding in ('utf-16-le', 'utf-16-be'):
+            self.encoding = encoding
+            self.stream.write('\uFEFF'.encode(encoding))
+        elif encoding == 'utf-8-sig':
+            self.encoding = 'utf-8'
+            self.stream.write(codecs.BOM_UTF8)
 
     def write_stream_end(self):
         self.flush_stream()
