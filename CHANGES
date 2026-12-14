@@ -3,6 +3,11 @@ For a complete changelog, see:
 
 * https://github.com/yaml/pyyaml/commits/
 
+6.0.5 (2026-12-14)
+
+* https://github.com/yaml/pyyaml/pull/1018 -- Fix merge key regressions
+* https://github.com/yaml/pyyaml/pull/1036 -- Limit base60 int construction places
+
 6.0.4 (2026-11-20)
 
 * https://github.com/yaml/pyyaml/pull/937 -- Fix merge key performance
