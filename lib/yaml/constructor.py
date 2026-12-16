@@ -189,8 +189,7 @@ class SafeConstructor(BaseConstructor):
         for key in (k for k, _v in node.value if k.tag == 'tag:yaml.org,2002:value'):
             key.tag = 'tag:yaml.org,2002:str'
 
-        # project merge nodes with their keys (drops duplicates, last value wins consistent with <= 6.0.3 behavior)
-        merge_nodes = {merge_node[0].value: merge_node for merge_node in node.value if merge_node[0].tag == 'tag:yaml.org,2002:merge'}
+        merge_nodes = [merge_node for merge_node in node.value if merge_node[0].tag == 'tag:yaml.org,2002:merge']
 
         if not merge_nodes:  # nothing more to do, bail and skip subsequent flattening requests
             node._flattened = True
@@ -199,17 +198,19 @@ class SafeConstructor(BaseConstructor):
         # drop merge nodes from the mapping
         node.value = [merge_node for merge_node in node.value if merge_node[0].tag != 'tag:yaml.org,2002:merge']
 
-        merge: list[tuple[Node, Node]] = []
-        seen_keys: set[Node] = set()  # Node objects
+        merge: dict[Node, Node] = {}
 
         def merge_items(merge_node: MappingNode) -> None:
             # ensure merge keys are resolved on target mapping before merging it here
             self.flatten_mapping(merge_node)
 
-            # accumulate first appearance of each key (and its value) this flatten pass sees
-            merge.extend(kv for kv in merge_node.value if (key := kv[0]) not in seen_keys and not seen_keys.add(key))
+            # keep the last appearance of each key node so higher-precedence merges win
+            for key, value in merge_node.value:
+                if key in merge:
+                    del merge[key]
+                merge[key] = value
 
-        for key_node, value_node in merge_nodes.values():
+        for key_node, value_node in merge_nodes:
             if isinstance(value_node, MappingNode):
                 merge_items(value_node)
             elif isinstance(value_node, SequenceNode):
@@ -226,7 +227,7 @@ class SafeConstructor(BaseConstructor):
                         % value_node.id, value_node.start_mark)
 
         if merge:
-            node.value = merge + node.value
+            node.value = list(merge.items()) + node.value
 
         node._flattened = True  # skip subsequent flattening requests
 

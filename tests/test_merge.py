@@ -125,9 +125,21 @@ def test_merge_key_passthru():
 
 
 def test_duplicate_merge_keys():
-    """ Validate that duplicate merge keys match <= 6.0.3 impl (last one wins). """
-    res = yaml.safe_load("{<<: {a: nope}, <<: {b: yep} }")
-    assert res == dict(b="yep")
+    """ Validate that duplicate merge keys merge in order (matching <= 6.0.3). """
+    res = yaml.safe_load("{<<: {a: first, k: first}, <<: {b: second, k: second} }")
+    assert res == dict(a="first", b="second", k="second")
+
+
+def test_repeated_alias_in_merge_sequence():
+    """ Validate that repeating an alias in a merge sequence keeps earlier precedence. """
+    res = yaml.safe_load("b: &b {k: 1}\nc: &c {k: 2}\nm: {<<: [*b, *c, *b]}")
+    assert res["m"] == dict(k=1)
+
+
+def test_repeated_alias_in_duplicate_merge_keys():
+    """ Validate that repeating an alias across duplicate merge keys lets the later key win. """
+    res = yaml.safe_load("b: &b {k: 1}\nc: &c {k: 2}\nm:\n  <<: *b\n  <<: *c\n  <<: *b\n")
+    assert res["m"] == dict(k=1)
 
 
 def test_tagged_merge_keys():
@@ -141,7 +153,7 @@ merged:
   <<: { alsofrom<<: ok }
   !!merge taggedrefmerge: *refthis
 """)
-    assert set(res['merged'].keys()) == {'local', 'from_taggedmerge', 'alsofrom<<', 'from_alias'}
+    assert set(res['merged'].keys()) == {'local', 'from<<', 'from_taggedmerge', 'alsofrom<<', 'from_alias'}
 
 
 @pytest.mark.parametrize("doc,expected", (
