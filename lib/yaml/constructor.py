@@ -180,6 +180,39 @@ class SafeConstructor(BaseConstructor):
                     return self.construct_scalar(value_node)
         return super().construct_scalar(node)
 
+    def flatten_mapping(self, node):
+        merge = []
+        merge_key_ids = set()  # anchor referent node objects should have reference equality here
+        index = 0
+        while index < len(node.value):
+            key_node, value_node = node.value[index]
+            if key_node.tag == 'tag:yaml.org,2002:merge':
+                del node.value[index]
+                if isinstance(value_node, MappingNode):
+                    self.flatten_mapping(value_node)
+                    for pair in value_node.value:
+                        if (key_id := id(pair[0])) not in merge_key_ids:
+                            merge_key_ids.add(key_id)
+                            merge.append(pair)
+                elif isinstance(value_node, SequenceNode):
+                    for subnode in reversed(value_node.value):
+                        if not isinstance(subnode, MappingNode):
+                            raise ConstructorError("while constructing a mapping",
+                                    node.start_mark,
+                                    "expected a mapping for merging, but found %s"
+                                    % subnode.id, subnode.start_mark)
+                        self.flatten_mapping(subnode)
+                        for pair in subnode.value:
+                            if (key_id := id(pair[0])) not in merge_key_ids:
+                                merge_key_ids.add(key_id)
+                                merge.append(pair)
+                else:
+                    raise ConstructorError("while constructing a mapping", node.start_mark,
+                            "expected a mapping or list of mappings for merging, but found %s"
+                            % value_node.id, value_node.start_mark)
+            elif key_node.tag == 'tag:yaml.org,2002:value':
+                key_node.tag = 'tag:yaml.org,2002:str'
+                index += 1
     def flatten_mapping(self, node: MappingNode) -> None:
         """ Resolve !!merge keys, canonicalize !!value to str. """
         if node._flattened:
