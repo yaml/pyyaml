@@ -250,11 +250,22 @@ class SafeConstructor(BaseConstructor):
 
     def construct_yaml_bool(self, node):
         value = self.construct_scalar(node)
-        return self.bool_values[value.lower()]
+        try:
+            return self.bool_values[value.lower()]
+        except KeyError:
+            raise ConstructorError("while constructing a bool", node.start_mark,
+                    "expected a boolean, but found %r" % value)
 
     def construct_yaml_int(self, node):
         value = self.construct_scalar(node)
         value = value.replace('_', '')
+        try:
+            return self._construct_yaml_int(value, node)
+        except (IndexError, ValueError):
+            raise ConstructorError("while constructing an int", node.start_mark,
+                    "expected a number, but found %r" % value)
+
+    def _construct_yaml_int(self, value, node):
         sign = +1
         if value[0] == '-':
             sign = -1
@@ -292,6 +303,13 @@ class SafeConstructor(BaseConstructor):
     def construct_yaml_float(self, node):
         value = self.construct_scalar(node)
         value = value.replace('_', '').lower()
+        try:
+            return self._construct_yaml_float(value)
+        except (IndexError, ValueError):
+            raise ConstructorError("while constructing a float", node.start_mark,
+                    "expected a number, but found %r" % value)
+
+    def _construct_yaml_float(self, value):
         sign = +1
         if value[0] == '-':
             sign = -1
