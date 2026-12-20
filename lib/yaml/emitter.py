@@ -974,6 +974,7 @@ class Emitter:
                     if self.encoding:
                         data = data.encode(self.encoding)
                     self.stream.write(data)
+                    end = start
             end += 1
         self.write_indicator('"', False)
 

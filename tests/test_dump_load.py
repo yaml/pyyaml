@@ -13,3 +13,8 @@ def test_load_no_loader():
 
 def test_load_safeloader():
     assert yaml.load("- foo\n", Loader=yaml.SafeLoader)
+
+
+def test_double_quoted_line_wrap_after_escape():
+    data = [[['a\n b']]]
+    assert yaml.safe_load(yaml.safe_dump(data, indent=4, width=12)) == data
