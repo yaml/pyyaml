@@ -88,7 +88,11 @@ class Composer:
     def compose_scalar_node(self, anchor):
         event = self.get_event()
         tag = event.tag
-        if tag is None or tag == '!':
+        if tag == '!' and event.value == '' and event.style is None:
+            # A plain empty scalar explicitly tagged with the non-specific
+            # tag "!" resolves to a string, matching the C loader.
+            tag = self.resolve(ScalarNode, event.value, (False, False))
+        elif tag is None or tag == '!':
             tag = self.resolve(ScalarNode, event.value, event.implicit)
         node = ScalarNode(tag, event.value,
                 event.start_mark, event.end_mark, style=event.style)
