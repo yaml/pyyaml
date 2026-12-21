@@ -319,6 +319,15 @@ class Representer(SafeRepresenter):
             reduce = data.__reduce__()
         else:
             raise RepresenterError("cannot represent an object", data)
+        if isinstance(reduce, str):
+            # The pickle protocol allows __reduce__/__reduce_ex__ to return a
+            # string naming a global object (for example torch.float32).
+            name = reduce
+            if '.' not in name:
+                module = getattr(cls, '__module__', None) or 'builtins'
+                name = '%s.%s' % (module, name)
+            return self.represent_scalar(
+                    'tag:yaml.org,2002:python/name:' + name, '')
         reduce = (list(reduce)+[None]*5)[:5]
         function, args, state, listitems, dictitems = reduce
         args = list(args)
