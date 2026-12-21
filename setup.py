@@ -1,5 +1,4 @@
 
-NAME = 'PyYAML'
 VERSION = '7.0.0.dev0'
 DESCRIPTION = "YAML parser and emitter for Python"
 LONG_DESCRIPTION = """\
@@ -332,7 +331,6 @@ if bdist_wheel:
 if __name__ == '__main__':
 
     setup(
-        name=NAME,
         version=VERSION,
         description=DESCRIPTION,
         long_description=LONG_DESCRIPTION,
@@ -355,5 +353,4 @@ if __name__ == '__main__':
 
         distclass=Distribution,
         cmdclass=cmdclass,
-        python_requires='>=3.8',
     )

@@ -6,3 +6,16 @@ requires = [
 ]
 backend-path = ["packaging"]
 build-backend = "_pyyaml_pep517"
+
+[project]
+name = "PyYAML"
+requires-python = ">=3.8"
+dynamic = [
+    "version",
+    "description",
+    "readme",
+    "license",
+    "authors",
+    "classifiers",
+    "urls",
+]
