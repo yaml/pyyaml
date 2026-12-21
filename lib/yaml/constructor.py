@@ -344,34 +344,41 @@ class SafeConstructor(BaseConstructor):
 
     def construct_yaml_timestamp(self, node):
         value = self.construct_scalar(node)
-        match = self.timestamp_regexp.match(node.value)
+        match = self.timestamp_regexp.match(value)
+        if match is None:
+            raise ConstructorError("while constructing a timestamp", node.start_mark,
+                    "expected a timestamp, but found %r" % value, node.start_mark)
         values = match.groupdict()
-        year = int(values['year'])
-        month = int(values['month'])
-        day = int(values['day'])
-        if not values['hour']:
-            return datetime.date(year, month, day)
-        hour = int(values['hour'])
-        minute = int(values['minute'])
-        second = int(values['second'])
-        fraction = 0
-        tzinfo = None
-        if values['fraction']:
-            fraction = values['fraction'][:6]
-            while len(fraction) < 6:
-                fraction += '0'
-            fraction = int(fraction)
-        if values['tz_sign']:
-            tz_hour = int(values['tz_hour'])
-            tz_minute = int(values['tz_minute'] or 0)
-            delta = datetime.timedelta(hours=tz_hour, minutes=tz_minute)
-            if values['tz_sign'] == '-':
-                delta = -delta
-            tzinfo = datetime.timezone(delta)
-        elif values['tz']:
-            tzinfo = datetime.timezone.utc
-        return datetime.datetime(year, month, day, hour, minute, second, fraction,
-                                 tzinfo=tzinfo)
+        try:
+            year = int(values['year'])
+            month = int(values['month'])
+            day = int(values['day'])
+            if not values['hour']:
+                return datetime.date(year, month, day)
+            hour = int(values['hour'])
+            minute = int(values['minute'])
+            second = int(values['second'])
+            fraction = 0
+            tzinfo = None
+            if values['fraction']:
+                fraction = values['fraction'][:6]
+                while len(fraction) < 6:
+                    fraction += '0'
+                fraction = int(fraction)
+            if values['tz_sign']:
+                tz_hour = int(values['tz_hour'])
+                tz_minute = int(values['tz_minute'] or 0)
+                delta = datetime.timedelta(hours=tz_hour, minutes=tz_minute)
+                if values['tz_sign'] == '-':
+                    delta = -delta
+                tzinfo = datetime.timezone(delta)
+            elif values['tz']:
+                tzinfo = datetime.timezone.utc
+            return datetime.datetime(year, month, day, hour, minute, second, fraction,
+                                     tzinfo=tzinfo)
+        except (ValueError, OverflowError) as exc:
+            raise ConstructorError("while constructing a timestamp", node.start_mark,
+                    "found invalid timestamp %r: %s" % (value, exc), node.start_mark)
 
     def construct_yaml_omap(self, node):
         # Note: we do not check for duplicate keys, because it's too
@@ -540,7 +547,14 @@ class FullConstructor(SafeConstructor):
         return self.construct_yaml_int(node)
 
     def construct_python_complex(self, node):
-       return complex(self.construct_scalar(node))
+        value = self.construct_scalar(node)
+        try:
+            return complex(value)
+        except ValueError as exc:
+            raise ConstructorError("while constructing a Python complex number",
+                    node.start_mark,
+                    "expected a complex number, but found %r: %s" % (value, exc),
+                    node.start_mark)
 
     def construct_python_tuple(self, node):
         return tuple(self.construct_sequence(node))
