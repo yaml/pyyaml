@@ -254,35 +254,42 @@ class SafeConstructor(BaseConstructor):
 
     def construct_yaml_int(self, node):
         value = self.construct_scalar(node)
-        value = value.replace('_', '')
-        sign = +1
-        if value[0] == '-':
-            sign = -1
-        if value[0] in '+-':
-            value = value[1:]
-        if value == '0':
-            return 0
-        elif value.startswith('0b'):
-            return sign*int(value[2:], 2)
-        elif value.startswith('0x'):
-            return sign*int(value[2:], 16)
-        elif value[0] == '0':
-            return sign*int(value, 8)
-        elif ':' in value:
-            digits = value.split(':', maxsplit=self._max_base60_places)
-            if len(digits) > self._max_base60_places:
-                raise ConstructorError("while constructing a sexagesimal int", node.start_mark,
-                                       f"exceeded maximum ({self._max_base60_places}) places")
-            digits = [int(part) for part in digits]
-            digits.reverse()
-            base = 1
-            value = 0
-            for digit in digits:
-                value += digit*base
-                base *= 60
-            return sign*value
-        else:
-            return sign*int(value)
+        try:
+            value = value.replace('_', '')
+            sign = +1
+            if value[0] == '-':
+                sign = -1
+            if value[0] in '+-':
+                value = value[1:]
+            if value == '0':
+                return 0
+            elif value.startswith('0b'):
+                return sign*int(value[2:], 2)
+            elif value.startswith('0x'):
+                return sign*int(value[2:], 16)
+            elif value[0] == '0':
+                return sign*int(value, 8)
+            elif ':' in value:
+                digits = value.split(':', maxsplit=self._max_base60_places)
+                if len(digits) > self._max_base60_places:
+                    raise ConstructorError("while constructing a sexagesimal int", node.start_mark,
+                                           f"exceeded maximum ({self._max_base60_places}) places")
+                digits = [int(part) for part in digits]
+                digits.reverse()
+                base = 1
+                value = 0
+                for digit in digits:
+                    value += digit*base
+                    base *= 60
+                return sign*value
+            else:
+                return sign*int(value)
+        except ConstructorError:
+            raise
+        except (ValueError, IndexError) as exc:
+            raise ConstructorError("while constructing an int", node.start_mark,
+                                   "found invalid int value %r: %s" % (value, exc),
+                                   node.start_mark)
 
     inf_value = 1e300
     while inf_value != inf_value*inf_value:
@@ -291,28 +298,33 @@ class SafeConstructor(BaseConstructor):
 
     def construct_yaml_float(self, node):
         value = self.construct_scalar(node)
-        value = value.replace('_', '').lower()
-        sign = +1
-        if value[0] == '-':
-            sign = -1
-        if value[0] in '+-':
-            value = value[1:]
-        if value == '.inf':
-            return sign*self.inf_value
-        elif value == '.nan':
-            return self.nan_value
-        elif ':' in value:
-            # all sorts of problems here, but float overflows before they're an issue
-            digits = [float(part) for part in value.split(':')]
-            digits.reverse()
-            base = 1
-            value = 0.0
-            for digit in digits:
-                value += digit*base
-                base *= 60
-            return sign*value
-        else:
-            return sign*float(value)
+        try:
+            value = value.replace('_', '').lower()
+            sign = +1
+            if value[0] == '-':
+                sign = -1
+            if value[0] in '+-':
+                value = value[1:]
+            if value == '.inf':
+                return sign*self.inf_value
+            elif value == '.nan':
+                return self.nan_value
+            elif ':' in value:
+                # all sorts of problems here, but float overflows before they're an issue
+                digits = [float(part) for part in value.split(':')]
+                digits.reverse()
+                base = 1
+                value = 0.0
+                for digit in digits:
+                    value += digit*base
+                    base *= 60
+                return sign*value
+            else:
+                return sign*float(value)
+        except (ValueError, IndexError) as exc:
+            raise ConstructorError("while constructing a float", node.start_mark,
+                                   "found invalid float value %r: %s" % (value, exc),
+                                   node.start_mark)
 
     def construct_yaml_binary(self, node):
         try:
