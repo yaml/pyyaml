@@ -136,6 +136,11 @@ def test_repeated_alias_in_merge_sequence():
     assert res["m"] == dict(k=1)
 
 
+@pytest.mark.parametrize("Loader", loader_classes())
+def test_aliased_key_in_merge_sequence(Loader):
+    assert yaml.load("<<: [{&k k: 1}, {*k : 2}]", Loader=Loader) == {'k': 1}
+
+
 def test_repeated_alias_in_duplicate_merge_keys():
     """ Validate that repeating an alias across duplicate merge keys lets the later key win. """
     res = yaml.safe_load("b: &b {k: 1}\nc: &c {k: 2}\nm:\n  <<: *b\n  <<: *c\n  <<: *b\n")
