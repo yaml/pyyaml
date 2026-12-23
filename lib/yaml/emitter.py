@@ -934,7 +934,8 @@ class Emitter:
                     or not ('\x20' <= ch <= '\x7E'
                         or (self.allow_unicode
                             and ('\xA0' <= ch <= '\uD7FF'
-                                or '\uE000' <= ch <= '\uFFFD'))):
+                                or '\uE000' <= ch <= '\uFFFD'
+                                or '\U00010000' <= ch <= '\U0010FFFF'))):
                 if start < end:
                     data = text[start:end]
                     self.column += len(data)
