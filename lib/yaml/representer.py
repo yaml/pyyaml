@@ -24,11 +24,13 @@ class BaseRepresenter:
         self.alias_key = None
 
     def represent(self, data):
-        node = self.represent_data(data)
-        self.serialize(node)
-        self.represented_objects = {}
-        self.object_keeper = []
-        self.alias_key = None
+        try:
+            node = self.represent_data(data)
+            self.serialize(node)
+        finally:
+            self.represented_objects = {}
+            self.object_keeper = []
+            self.alias_key = None
 
     def represent_data(self, data):
         if self.ignore_aliases(data):
