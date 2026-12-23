@@ -48,14 +48,16 @@ class Serializer:
             raise SerializerError("serializer is not opened")
         elif self.closed:
             raise SerializerError("serializer is closed")
-        self.emit(DocumentStartEvent(explicit=self.use_explicit_start,
-            version=self.use_version, tags=self.use_tags))
-        self.anchor_node(node)
-        self.serialize_node(node, None, None)
-        self.emit(DocumentEndEvent(explicit=self.use_explicit_end))
-        self.serialized_nodes = {}
-        self.anchors = {}
-        self.last_anchor_id = 0
+        try:
+            self.emit(DocumentStartEvent(explicit=self.use_explicit_start,
+                version=self.use_version, tags=self.use_tags))
+            self.anchor_node(node)
+            self.serialize_node(node, None, None)
+            self.emit(DocumentEndEvent(explicit=self.use_explicit_end))
+        finally:
+            self.serialized_nodes = {}
+            self.anchors = {}
+            self.last_anchor_id = 0
 
     def anchor_node(self, node):
         if node in self.anchors:
