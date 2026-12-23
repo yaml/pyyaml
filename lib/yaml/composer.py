@@ -10,8 +10,12 @@ class ComposerError(MarkedYAMLError):
 
 class Composer:
 
+    # Leave room for the parser and for loaders that construct nodes eagerly.
+    max_depth = 128
+
     def __init__(self):
         self.anchors = {}
+        self._compose_depth = 0
 
     def check_node(self):
         # Drop the STREAM-START event.
@@ -52,38 +56,46 @@ class Composer:
         self.get_event()
 
         # Compose the root node.
-        node = self.compose_node(None, None)
+        try:
+            node = self.compose_node(None, None)
+        finally:
+            self.anchors = {}
 
         # Drop the DOCUMENT-END event.
         self.get_event()
 
-        self.anchors = {}
         return node
 
     def compose_node(self, parent, index):
-        if self.check_event(AliasEvent):
-            event = self.get_event()
-            anchor = event.anchor
+        event = self.peek_event()
+        anchor = event.anchor
+        if isinstance(event, AliasEvent):
+            self.get_event()
             if anchor not in self.anchors:
                 raise ComposerError(None, None, "found undefined alias %r"
                         % anchor, event.start_mark)
             return self.anchors[anchor]
-        event = self.peek_event()
-        anchor = event.anchor
         if anchor is not None:
             if anchor in self.anchors:
                 raise ComposerError("found duplicate anchor %r; first occurrence"
                         % anchor, self.anchors[anchor].start_mark,
                         "second occurrence", event.start_mark)
+        if self._compose_depth >= self.max_depth  \
+                and isinstance(event, CollectionStartEvent):
+            raise ComposerError(None, None,
+                    "maximum nesting depth exceeded", event.start_mark)
         self.descend_resolver(parent, index)
-        if self.check_event(ScalarEvent):
-            node = self.compose_scalar_node(anchor)
-        elif self.check_event(SequenceStartEvent):
-            node = self.compose_sequence_node(anchor)
-        elif self.check_event(MappingStartEvent):
-            node = self.compose_mapping_node(anchor)
-        self.ascend_resolver()
-        return node
+        self._compose_depth += 1
+        try:
+            if isinstance(event, ScalarEvent):
+                return self.compose_scalar_node(anchor)
+            elif isinstance(event, SequenceStartEvent):
+                return self.compose_sequence_node(anchor)
+            elif isinstance(event, MappingStartEvent):
+                return self.compose_mapping_node(anchor)
+        finally:
+            self._compose_depth -= 1
+            self.ascend_resolver()
 
     def compose_scalar_node(self, anchor):
         event = self.get_event()
