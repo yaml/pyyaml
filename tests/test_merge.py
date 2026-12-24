@@ -281,3 +281,9 @@ def test_nonhashable_key_merge():
 
     assert res["merged"][[1,2,3]] == "overriddenvalue"
     assert res["merged"]["otherlocal"] == "yay"
+
+
+@pytest.mark.parametrize('doc', ['{!!merge [a]: b}', '{!!merge {a: 1}: b}'])
+def test_non_scalar_merge_key_raises_yaml_error(doc: str) -> None:
+    with pytest.raises(yaml.constructor.ConstructorError):
+        yaml.safe_load(doc)
