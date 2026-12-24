@@ -47,3 +47,5 @@ class SequenceNode(CollectionNode):
 class MappingNode(CollectionNode):
     id = 'mapping'
 
+    _flattened: bool = False
+    """ Internal marker to avoid repeated processing of merge keys. """
