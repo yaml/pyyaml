@@ -190,7 +190,16 @@ class SafeConstructor(BaseConstructor):
             key.tag = 'tag:yaml.org,2002:str'
 
         # project merge nodes with their keys (drops duplicates, last value wins consistent with <= 6.0.3 behavior)
-        merge_nodes = {merge_node[0].value: merge_node for merge_node in node.value if merge_node[0].tag == 'tag:yaml.org,2002:merge'}
+        merge_nodes = {}
+        for merge_node in node.value:
+            key_node = merge_node[0]
+            if key_node.tag != 'tag:yaml.org,2002:merge':
+                continue
+            if not isinstance(key_node, ScalarNode):
+                raise ConstructorError("while constructing a mapping", node.start_mark,
+                        "expected a scalar merge key, but found %s" % key_node.id,
+                        key_node.start_mark)
+            merge_nodes[key_node.value] = merge_node
 
         if not merge_nodes:  # nothing more to do, bail and skip subsequent flattening requests
             node._flattened = True
