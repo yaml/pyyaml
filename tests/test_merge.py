@@ -281,3 +281,17 @@ def test_nonhashable_key_merge():
 
     assert res["merged"][[1,2,3]] == "overriddenvalue"
     assert res["merged"]["otherlocal"] == "yay"
+
+@pytest.mark.parametrize("Loader", loader_classes())
+def test_merge_sequence_earlier_mapping_wins(Loader):
+    key = "a non-interned mapping key " + "z" * 40
+    source = (
+        'first: &first {"%s": 1}\n'
+        'second: &second {"%s": 2}\n'
+        "target:\n"
+        "  <<: [*first, *second]\n" % (key, key)
+    )
+
+    data = yaml.load(source, Loader=Loader)
+
+    assert 1 == data["target"][key]
