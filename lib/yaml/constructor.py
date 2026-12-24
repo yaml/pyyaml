@@ -658,18 +658,18 @@ class FullConstructor(SafeConstructor):
         if isinstance(node, SequenceNode):
             args = self.construct_sequence(node, deep=True)
             kwds = {}
-            state = {}
+            state = None
             listitems = []
             dictitems = {}
         else:
             value = self.construct_mapping(node, deep=True)
             args = value.get('args', [])
             kwds = value.get('kwds', {})
-            state = value.get('state', {})
+            state = value.get('state')
             listitems = value.get('listitems', [])
             dictitems = value.get('dictitems', {})
         instance = self.make_python_instance(suffix, node, args, kwds, newobj)
-        if state:
+        if state is not None:
             self.set_python_instance_state(instance, state)
         if listitems:
             instance.extend(listitems)
