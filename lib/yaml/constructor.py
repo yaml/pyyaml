@@ -18,6 +18,9 @@ class ConstructorError(MarkedYAMLError):
 
 class BaseConstructor:
 
+    # Standalone constructors and C loaders don't inherit Composer.max_depth.
+    max_depth = 128
+
     yaml_constructors = {}
     yaml_multi_constructors = {}
 
@@ -26,6 +29,7 @@ class BaseConstructor:
         self.recursive_objects = {}
         self.state_generators = []
         self.deep_construct = False
+        self._construct_depth = 0
 
     def check_data(self):
         # If there are more documents available?
@@ -52,28 +56,50 @@ class BaseConstructor:
         return None
 
     def construct_document(self, node):
-        data = self.construct_object(node)
-        while self.state_generators:
-            state_generators = self.state_generators
+        try:
+            data = self.construct_object(node)
+            while self.state_generators:
+                state_generators = self.state_generators
+                self.state_generators = []
+                for generator in state_generators:
+                    for dummy in generator:
+                        pass
+            return data
+        finally:
+            self.constructed_objects = {}
+            self.recursive_objects = {}
             self.state_generators = []
-            for generator in state_generators:
-                for dummy in generator:
-                    pass
-        self.constructed_objects = {}
-        self.recursive_objects = {}
-        self.deep_construct = False
-        return data
+            self.deep_construct = False
+
+    def _increase_depth(self, node):
+        # Merge and value keys can follow aliases outside construct_object().
+        if self._construct_depth >= self.max_depth  \
+                and isinstance(node, CollectionNode):
+            raise ConstructorError(None, None,
+                    "maximum nesting depth exceeded", node.start_mark)
+        self._construct_depth += 1
 
     def construct_object(self, node, deep=False):
         if node in self.constructed_objects:
             return self.constructed_objects[node]
-        if deep:
-            old_deep = self.deep_construct
-            self.deep_construct = True
         if node in self.recursive_objects:
             raise ConstructorError(None, None,
                     "found unconstructable recursive node", node.start_mark)
+        self._increase_depth(node)
+        old_deep = self.deep_construct
+        if deep:
+            self.deep_construct = True
         self.recursive_objects[node] = None
+        try:
+            data = self._construct_object(node)
+            self.constructed_objects[node] = data
+            return data
+        finally:
+            del self.recursive_objects[node]
+            self.deep_construct = old_deep
+            self._construct_depth -= 1
+
+    def _construct_object(self, node):
         constructor = None
         tag_suffix = None
         if node.tag in self.yaml_constructors:
@@ -108,10 +134,6 @@ class BaseConstructor:
                     pass
             else:
                 self.state_generators.append(generator)
-        self.constructed_objects[node] = data
-        del self.recursive_objects[node]
-        if deep:
-            self.deep_construct = old_deep
         return data
 
     def construct_scalar(self, node):
@@ -177,7 +199,11 @@ class SafeConstructor(BaseConstructor):
         if isinstance(node, MappingNode):
             for key_node, value_node in node.value:
                 if key_node.tag == 'tag:yaml.org,2002:value':
-                    return self.construct_scalar(value_node)
+                    self._increase_depth(value_node)
+                    try:
+                        return self.construct_scalar(value_node)
+                    finally:
+                        self._construct_depth -= 1
         return super().construct_scalar(node)
 
     def flatten_mapping(self, node: MappingNode) -> None:
@@ -204,7 +230,11 @@ class SafeConstructor(BaseConstructor):
 
         def merge_items(merge_node: MappingNode) -> None:
             # ensure merge keys are resolved on target mapping before merging it here
-            self.flatten_mapping(merge_node)
+            self._increase_depth(merge_node)
+            try:
+                self.flatten_mapping(merge_node)
+            finally:
+                self._construct_depth -= 1
 
             # accumulate first appearance of each key (and its value) this flatten pass sees
             merge.extend(kv for kv in merge_node.value if (key := kv[0]) not in seen_keys and not seen_keys.add(key))
