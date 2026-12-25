@@ -5,7 +5,7 @@ cdef extern from "_yaml.h":
     void memcpy(void *d, void *s, int l)
     int strlen(char *s)
     int PyString_CheckExact(object o)
-    int PyUnicode_CheckExact(object o)
+    int PyUnicode_Check(object o)
     char *PyString_AS_STRING(object o)
     object PyUnicode_FromString(char *u)
     object PyUnicode_DecodeUTF8(char *u, int s, char *e)

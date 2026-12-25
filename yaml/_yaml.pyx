@@ -285,7 +285,7 @@ cdef class CParser:
             self.stream_cache_pos = 0
             yaml_parser_set_input(&self.parser, input_handler, <void *>self)
         else:
-            if PyUnicode_CheckExact(stream) != 0:
+            if PyUnicode_Check(stream) != 0:
                 stream = PyUnicode_AsUTF8String(stream)
                 self.stream_name = u'<unicode string>'
                 self.unicode_source = 1
@@ -872,7 +872,7 @@ cdef int input_handler(void *data, unsigned char *buffer, size_t size, size_t *r
     parser = <CParser>data
     if parser.stream_cache is None:
         value = parser.stream.read(size)
-        if PyUnicode_CheckExact(value) != 0:
+        if PyUnicode_Check(value) != 0:
             value = PyUnicode_AsUTF8String(value)
             parser.unicode_source = 1
         if PyBytes_CheckExact(value) == 0:
@@ -1009,13 +1009,13 @@ cdef class CEmitter:
                 cache = []
                 for handle in event_object.tags:
                     prefix = event_object.tags[handle]
-                    if PyUnicode_CheckExact(handle):
+                    if PyUnicode_Check(handle):
                         handle = PyUnicode_AsUTF8String(handle)
                         cache.append(handle)
                     if not PyBytes_CheckExact(handle):
                         raise TypeError(u"tag handle must be a string")
                     tag_directives_end.handle = PyBytes_AS_Yaml_STRING(handle)
-                    if PyUnicode_CheckExact(prefix):
+                    if PyUnicode_Check(prefix):
                         prefix = PyUnicode_AsUTF8String(prefix)
                         cache.append(prefix)
                     if not PyBytes_CheckExact(prefix):
@@ -1036,7 +1036,7 @@ cdef class CEmitter:
         elif event_class is AliasEvent:
             anchor = NULL
             anchor_object = event_object.anchor
-            if PyUnicode_CheckExact(anchor_object):
+            if PyUnicode_Check(anchor_object):
                 anchor_object = PyUnicode_AsUTF8String(anchor_object)
             if not PyBytes_CheckExact(anchor_object):
                 raise TypeError(u"anchor must be a string")
@@ -1047,7 +1047,7 @@ cdef class CEmitter:
             anchor = NULL
             anchor_object = event_object.anchor
             if anchor_object is not None:
-                if PyUnicode_CheckExact(anchor_object):
+                if PyUnicode_Check(anchor_object):
                     anchor_object = PyUnicode_AsUTF8String(anchor_object)
                 if not PyBytes_CheckExact(anchor_object):
                     raise TypeError(u"anchor must be a string")
@@ -1055,13 +1055,13 @@ cdef class CEmitter:
             tag = NULL
             tag_object = event_object.tag
             if tag_object is not None:
-                if PyUnicode_CheckExact(tag_object):
+                if PyUnicode_Check(tag_object):
                     tag_object = PyUnicode_AsUTF8String(tag_object)
                 if not PyBytes_CheckExact(tag_object):
                     raise TypeError(u"tag must be a string")
                 tag = PyBytes_AS_Yaml_STRING(tag_object)
             value_object = event_object.value
-            if PyUnicode_CheckExact(value_object):
+            if PyUnicode_Check(value_object):
                 value_object = PyUnicode_AsUTF8String(value_object)
             if not PyBytes_CheckExact(value_object):
                 raise TypeError(u"value must be a string")
@@ -1089,7 +1089,7 @@ cdef class CEmitter:
             anchor = NULL
             anchor_object = event_object.anchor
             if anchor_object is not None:
-                if PyUnicode_CheckExact(anchor_object):
+                if PyUnicode_Check(anchor_object):
                     anchor_object = PyUnicode_AsUTF8String(anchor_object)
                 if not PyBytes_CheckExact(anchor_object):
                     raise TypeError(u"anchor must be a string")
@@ -1097,7 +1097,7 @@ cdef class CEmitter:
             tag = NULL
             tag_object = event_object.tag
             if tag_object is not None:
-                if PyUnicode_CheckExact(tag_object):
+                if PyUnicode_Check(tag_object):
                     tag_object = PyUnicode_AsUTF8String(tag_object)
                 if not PyBytes_CheckExact(tag_object):
                     raise TypeError(u"tag must be a string")
@@ -1115,7 +1115,7 @@ cdef class CEmitter:
             anchor = NULL
             anchor_object = event_object.anchor
             if anchor_object is not None:
-                if PyUnicode_CheckExact(anchor_object):
+                if PyUnicode_Check(anchor_object):
                     anchor_object = PyUnicode_AsUTF8String(anchor_object)
                 if not PyBytes_CheckExact(anchor_object):
                     raise TypeError(u"anchor must be a string")
@@ -1123,7 +1123,7 @@ cdef class CEmitter:
             tag = NULL
             tag_object = event_object.tag
             if tag_object is not None:
-                if PyUnicode_CheckExact(tag_object):
+                if PyUnicode_Check(tag_object):
                     tag_object = PyUnicode_AsUTF8String(tag_object)
                 if not PyBytes_CheckExact(tag_object):
                     raise TypeError(u"tag must be a string")
@@ -1213,13 +1213,13 @@ cdef class CEmitter:
             tag_directives_end = tag_directives_value
             for handle in self.use_tags:
                 prefix = self.use_tags[handle]
-                if PyUnicode_CheckExact(handle):
+                if PyUnicode_Check(handle):
                     handle = PyUnicode_AsUTF8String(handle)
                     cache.append(handle)
                 if not PyBytes_CheckExact(handle):
                     raise TypeError(u"tag handle must be a string")
                 tag_directives_end.handle = PyBytes_AS_Yaml_STRING(handle)
-                if PyUnicode_CheckExact(prefix):
+                if PyUnicode_Check(prefix):
                     prefix = PyUnicode_AsUTF8String(prefix)
                     cache.append(prefix)
                 if not PyBytes_CheckExact(prefix):
@@ -1276,7 +1276,7 @@ cdef class CEmitter:
         anchor_object = self.anchors[node]
         anchor = NULL
         if anchor_object is not None:
-            if PyUnicode_CheckExact(anchor_object):
+            if PyUnicode_Check(anchor_object):
                 anchor_object = PyUnicode_AsUTF8String(anchor_object)
             if not PyBytes_CheckExact(anchor_object):
                 raise TypeError(u"anchor must be a string")
@@ -1301,13 +1301,13 @@ cdef class CEmitter:
                     quoted_implicit = 1
                 tag = NULL
                 if tag_object is not None:
-                    if PyUnicode_CheckExact(tag_object):
+                    if PyUnicode_Check(tag_object):
                         tag_object = PyUnicode_AsUTF8String(tag_object)
                     if not PyBytes_CheckExact(tag_object):
                         raise TypeError(u"tag must be a string")
                     tag = PyBytes_AS_Yaml_STRING(tag_object)
                 value_object = node.value
-                if PyUnicode_CheckExact(value_object):
+                if PyUnicode_Check(value_object):
                     value_object = PyUnicode_AsUTF8String(value_object)
                 if not PyBytes_CheckExact(value_object):
                     raise TypeError(u"value must be a string")
@@ -1336,7 +1336,7 @@ cdef class CEmitter:
                     implicit = 1
                 tag = NULL
                 if tag_object is not None:
-                    if PyUnicode_CheckExact(tag_object):
+                    if PyUnicode_Check(tag_object):
                         tag_object = PyUnicode_AsUTF8String(tag_object)
                     if not PyBytes_CheckExact(tag_object):
                         raise TypeError(u"tag must be a string")
@@ -1365,7 +1365,7 @@ cdef class CEmitter:
                     implicit = 1
                 tag = NULL
                 if tag_object is not None:
-                    if PyUnicode_CheckExact(tag_object):
+                    if PyUnicode_Check(tag_object):
                         tag_object = PyUnicode_AsUTF8String(tag_object)
                     if not PyBytes_CheckExact(tag_object):
                         raise TypeError(u"tag must be a string")
