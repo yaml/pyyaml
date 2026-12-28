@@ -1,10 +1,16 @@
 
 __all__ = ['BaseResolver', 'Resolver']
 
+import re
+from enum import Enum
+
 from .error import *
 from .nodes import *
 
-import re
+
+class _PathSelector(Enum):
+    KEY = True
+    VALUE = False
 
 class ResolverError(YAMLError):
     pass
@@ -76,6 +82,10 @@ class BaseResolver:
             if not isinstance(index_check, (str, int))  \
                     and index_check is not None:
                 raise ResolverError("Invalid index checker: %s" % index_check)
+            # Keep True and False distinct from sequence indices 1 and 0
+            # when the path is used as a dictionary key.
+            if isinstance(index_check, bool):
+                index_check = _PathSelector(index_check)
             new_path.append((node_check, index_check))
         if kind is str:
             kind = ScalarNode
@@ -126,6 +136,8 @@ class BaseResolver:
         elif node_check is not None:
             if not isinstance(current_node, node_check):
                 return
+        if isinstance(index_check, _PathSelector):
+            index_check = index_check.value
         if index_check is True and current_index is not None:
             return
         if (index_check is False or index_check is None)    \
