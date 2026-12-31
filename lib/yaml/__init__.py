@@ -71,30 +71,34 @@ def compose_all(stream, Loader=Loader):
     finally:
         loader.dispose()
 
-def load(stream, Loader):
+def load(stream, Loader, *, allow_cycles=None):
     """
     Parse the first YAML document in a stream
     and produce the corresponding Python object.
     """
     loader = Loader(stream)
+    if allow_cycles is not None:
+        loader.allow_cycles = allow_cycles
     try:
         return loader.get_single_data()
     finally:
         loader.dispose()
 
-def load_all(stream, Loader):
+def load_all(stream, Loader, *, allow_cycles=None):
     """
     Parse all YAML documents in a stream
     and produce corresponding Python objects.
     """
     loader = Loader(stream)
+    if allow_cycles is not None:
+        loader.allow_cycles = allow_cycles
     try:
         while loader.check_data():
             yield loader.get_data()
     finally:
         loader.dispose()
 
-def full_load(stream):
+def full_load(stream, *, allow_cycles=None):
     """
     Parse the first YAML document in a stream
     and produce the corresponding Python object.
@@ -102,9 +106,9 @@ def full_load(stream):
     Resolve all tags except those known to be
     unsafe on untrusted input.
     """
-    return load(stream, FullLoader)
+    return load(stream, FullLoader, allow_cycles=allow_cycles)
 
-def full_load_all(stream):
+def full_load_all(stream, *, allow_cycles=None):
     """
     Parse all YAML documents in a stream
     and produce corresponding Python objects.
@@ -112,9 +116,9 @@ def full_load_all(stream):
     Resolve all tags except those known to be
     unsafe on untrusted input.
     """
-    return load_all(stream, FullLoader)
+    return load_all(stream, FullLoader, allow_cycles=allow_cycles)
 
-def safe_load(stream):
+def safe_load(stream, *, allow_cycles=None):
     """
     Parse the first YAML document in a stream
     and produce the corresponding Python object.
@@ -122,9 +126,9 @@ def safe_load(stream):
     Resolve only basic YAML tags. This is known
     to be safe for untrusted input.
     """
-    return load(stream, SafeLoader)
+    return load(stream, SafeLoader, allow_cycles=allow_cycles)
 
-def safe_load_all(stream):
+def safe_load_all(stream, *, allow_cycles=None):
     """
     Parse all YAML documents in a stream
     and produce corresponding Python objects.
@@ -132,9 +136,9 @@ def safe_load_all(stream):
     Resolve only basic YAML tags. This is known
     to be safe for untrusted input.
     """
-    return load_all(stream, SafeLoader)
+    return load_all(stream, SafeLoader, allow_cycles=allow_cycles)
 
-def unsafe_load(stream):
+def unsafe_load(stream, *, allow_cycles=None):
     """
     Parse the first YAML document in a stream
     and produce the corresponding Python object.
@@ -142,9 +146,9 @@ def unsafe_load(stream):
     Resolve all tags, even those known to be
     unsafe on untrusted input.
     """
-    return load(stream, UnsafeLoader)
+    return load(stream, UnsafeLoader, allow_cycles=allow_cycles)
 
-def unsafe_load_all(stream):
+def unsafe_load_all(stream, *, allow_cycles=None):
     """
     Parse all YAML documents in a stream
     and produce corresponding Python objects.
@@ -152,7 +156,7 @@ def unsafe_load_all(stream):
     Resolve all tags, even those known to be
     unsafe on untrusted input.
     """
-    return load_all(stream, UnsafeLoader)
+    return load_all(stream, UnsafeLoader, allow_cycles=allow_cycles)
 
 def emit(events, stream=None, Dumper=Dumper,
         canonical=None, indent=None, width=None,

@@ -20,6 +20,7 @@ class BaseConstructor:
 
     yaml_constructors = {}
     yaml_multi_constructors = {}
+    allow_cycles = True
 
     def __init__(self):
         self.constructed_objects = {}
@@ -51,7 +52,40 @@ class BaseConstructor:
             return self.construct_document(node)
         return None
 
+    def _check_cycles(self, node):
+        visiting = set()
+        visited = set()
+        stack = [(node, False)]
+        while stack:
+            current, expanded = stack.pop()
+            if expanded:
+                visiting.discard(current)
+                visited.add(current)
+                continue
+            if current in visited:
+                continue
+            if current in visiting:
+                raise ConstructorError(None, None,
+                        "found recursive node (alias cycle)",
+                        current.start_mark)
+            if isinstance(current, SequenceNode):
+                visiting.add(current)
+                stack.append((current, True))
+                for child in reversed(current.value):
+                    if isinstance(child, CollectionNode) and child not in visited:
+                        stack.append((child, False))
+            elif isinstance(current, MappingNode):
+                visiting.add(current)
+                stack.append((current, True))
+                for key_node, value_node in reversed(current.value):
+                    if isinstance(value_node, CollectionNode) and value_node not in visited:
+                        stack.append((value_node, False))
+                    if isinstance(key_node, CollectionNode) and key_node not in visited:
+                        stack.append((key_node, False))
+
     def construct_document(self, node):
+        if not self.allow_cycles:
+            self._check_cycles(node)
         data = self.construct_object(node)
         while self.state_generators:
             state_generators = self.state_generators
