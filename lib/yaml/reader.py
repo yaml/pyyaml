@@ -111,6 +111,24 @@ class Reader(object):
                 self.column += 1
             length -= 1
 
+    LINE_BREAK = re.compile('[\0\r\n\x85\u2028\u2029]')
+    def _read_line(self):
+        # Leave the line break (or the end marker) for the scanner.
+        length = 0
+        while True:
+            match = self.LINE_BREAK.search(self.buffer, self.pointer+length)
+            if match:
+                break
+            # update() may move the unread text to the start of the buffer.
+            length = len(self.buffer)-self.pointer
+            self.update(length+1)
+        text = self.buffer[self.pointer:match.start()]
+        self.pointer = match.start()
+        self.index += len(text)
+        # As in forward(), U+FEFF contributes to the index but not the column.
+        self.column += len(text) - text.count('\uFEFF')
+        return text
+
     def get_mark(self):
         if self.stream is None:
             return Mark(self.name, self.index, self.line, self.column,

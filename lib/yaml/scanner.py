@@ -27,6 +27,7 @@
 __all__ = ['Scanner', 'ScannerError']
 
 from .error import MarkedYAMLError
+from .reader import Reader
 from .tokens import *
 
 class ScannerError(MarkedYAMLError):
@@ -1001,15 +1002,24 @@ class Scanner:
             breaks, end_mark = self.scan_block_scalar_breaks(indent)
         line_break = ''
 
+        # Custom readers can track extra positions in forward(), for example.
+        # Only bypass the reader methods when all three are the defaults.
+        fast_line = (getattr(self.peek, '__func__', None) is Reader.peek
+                and getattr(self.prefix, '__func__', None) is Reader.prefix
+                and getattr(self.forward, '__func__', None) is Reader.forward)
+
         # Scan the inner part of the block scalar.
         while self.column == indent and self.peek() != '\0':
             chunks.extend(breaks)
             leading_non_space = self.peek() not in ' \t'
-            length = 0
-            while self.peek(length) not in '\0\r\n\x85\u2028\u2029':
-                length += 1
-            chunks.append(self.prefix(length))
-            self.forward(length)
+            if fast_line:
+                chunks.append(self._read_line())
+            else:
+                length = 0
+                while self.peek(length) not in '\0\r\n\x85\u2028\u2029':
+                    length += 1
+                chunks.append(self.prefix(length))
+                self.forward(length)
             line_break = self.scan_line_break()
             breaks, end_mark = self.scan_block_scalar_breaks(indent)
             if self.column == indent and self.peek() != '\0':
