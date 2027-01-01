@@ -636,6 +636,7 @@ class Emitter:
         block_indicators = False
         flow_indicators = False
         line_breaks = False
+        non_ascii_line_breaks = False
         special_characters = False
 
         # Important whitespace combinations.
@@ -696,6 +697,8 @@ class Emitter:
             # Check for line breaks, special, and unicode characters.
             if ch in '\n\x85\u2028\u2029':
                 line_breaks = True
+                if ch != '\n':
+                    non_ascii_line_breaks = True
             if not (ch == '\n' or '\x20' <= ch <= '\x7E'):
                 if (ch == '\x85' or '\xA0' <= ch <= '\uD7FF'
                         or '\uE000' <= ch <= '\uFFFD'
@@ -766,6 +769,9 @@ class Emitter:
         # multiline plain scalars.
         if line_breaks:
             allow_flow_plain = allow_block_plain = False
+        if non_ascii_line_breaks:
+            # Non-ASCII line breaks are folded in single-quoted scalars.
+            allow_single_quoted = False
 
         # Flow indicators are forbidden for flow plain scalars.
         if flow_indicators:
