@@ -8,6 +8,8 @@
 
 __all__ = ['Emitter', 'EmitterError']
 
+import re
+
 from .error import YAMLError
 from .events import *
 
@@ -623,6 +625,8 @@ class Emitter:
                         % (ch, anchor))
         return anchor
 
+    SIMPLE_SCALAR = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_./+-]*')
+
     def analyze_scalar(self, scalar):
 
         # Empty scalar is a special case.
@@ -631,6 +635,13 @@ class Emitter:
                     allow_flow_plain=False, allow_block_plain=True,
                     allow_single_quoted=True, allow_double_quoted=True,
                     allow_block=False)
+
+        # Common identifiers and paths have no indicators or whitespace.
+        if type(scalar) is str and self.SIMPLE_SCALAR.fullmatch(scalar):
+            return ScalarAnalysis(scalar=scalar, empty=False, multiline=False,
+                    allow_flow_plain=True, allow_block_plain=True,
+                    allow_single_quoted=True, allow_double_quoted=True,
+                    allow_block=True)
 
         # Indicators and special characters.
         block_indicators = False
